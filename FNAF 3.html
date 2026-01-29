@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FNAF 3: Fixed UI Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vt323&display=swap');
+        
+        body { margin: 0; background: #000; color: #0f0; font-family: 'Vt323', monospace; overflow: hidden; user-select: none; }
+        
+        /* --- LAYERS --- */
+        /* Z-Index Guide:
+           Office: 1
+           Springtrap/Phantoms: 5
+           Monitor Overlay: 50
+           Maintenance Overlay: 60
+           UI Bar (Buttons): 1000 (Always on top)
+        */
+
+        #game { position: relative; width: 100vw; height: 100vh; background: #111; overflow: hidden; }
+
+        /* --- UI BAR (THE FIX) --- */
+        #ui-bar {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 80px;
+            background: #222; border-top: 4px solid #444;
+            display: flex; justify-content: center; align-items: center; gap: 20px;
+            z-index: 1000; /* Highest priority */
+            box-shadow: 0 -10px 20px rgba(0,0,0,0.8);
+        }
+
+        .ui-btn {
+            background: #000; color: #0f0; border: 2px solid #0f0;
+            font-family: 'Vt323'; font-size: 28px; padding: 10px 40px;
+            cursor: pointer; text-transform: uppercase;
+            width: 200px; text-align: center;
+        }
+        .ui-btn:hover { background: #0f0; color: #000; }
+        .ui-btn:active { background: #fff; border-color: #fff; }
+
+        /* --- OFFICE --- */
+        #office {
+            position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 80px); /* Leave room for bar */
+            z-index: 1;
+            background: radial-gradient(circle at center, #2a2a2a 20%, #000 90%);
+        }
+
+        #window-frame {
+            position: absolute; top: 10%; left: 15%; width: 50%; height: 50%;
+            background: #050505; border: 10px solid #111; overflow: hidden;
+            box-shadow: inset 0 0 50px #000;
+        }
+
+        /* Springtrap Office View */
+        #st-window {
+            position: absolute; bottom: 0; left: 20%; width: 120px; height: 160px;
+            background: #6d6d3d; border-radius: 20px 20px 0 0; display: none;
+            z-index: 5;
+        }
+        .eyes { position: absolute; top: 40px; width: 100%; display: flex; justify-content: center; gap: 20px; }
+        .eye { width: 15px; height: 15px; background: #fff; border-radius: 50%; box-shadow: 0 0 5px #fff; }
+
+        /* --- MAINTENANCE PANEL --- */
+        #maint-panel {
+            position: absolute; top: 50%; left: 20px; transform: translateY(-50%);
+            width: 300px; height: 400px; background: #000; border: 4px solid #333;
+            z-index: 60; display: none; padding: 20px; box-shadow: 0 0 30px #000;
+        }
+        .sys-row {
+            border: 1px solid #333; padding: 15px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .sys-btn { background: #222; color: #aaa; border: 1px solid #555; cursor: pointer; }
+        .sys-btn:hover { color: #fff; border-color: #fff; }
+        .stat-ok { color: #0f0; font-weight: bold; }
+        .stat-err { color: #f00; font-weight: bold; animation: blink 0.5s infinite; }
+
+        /* --- MONITOR OVERLAY --- */
+        #monitor {
+            position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 80px);
+            background: #111; z-index: 50; display: none;
+        }
+
+        #cam-viewport {
+            position: absolute; top: 20px; left: 20px; right: 340px; bottom: 20px;
+            background: #000; border: 4px solid #333; overflow: hidden;
+        }
+
+        /* Camera Backgrounds */
+        .bg-room { 
+            width: 100%; height: 100%;
+            background: repeating-linear-gradient(90deg, #111, #111 40px, #222 40px, #222 80px);
+        }
+        .bg-vent {
+            width: 100%; height: 100%;
+            background: radial-gradient(circle, #222 10%, #000 80%);
+            border: 20px solid #111; box-sizing: border-box;
+        }
+
+        /* Springtrap Cam View */
+        #st-cam {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 80px; height: 120px; background: #887733; border: 2px solid #000;
+            display: none; box-shadow: 0 0 20px #000;
+        }
+
+        /* Sealed Overlay */
+        #seal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(45deg, #000, #000 10px, #300 10px, #300 20px);
+            opacity: 0.7; display: none; border: 10px solid red; box-sizing: border-box;
+        }
+
+        /* Map UI */
+        #map-container {
+            position: absolute; top: 20px; right: 20px; width: 300px; height: 100%;
+            background: #051005; border-left: 2px solid #0f0;
+        }
+        .map-btn {
+            position: absolute; width: 40px; height: 30px; background: #000; border: 1px solid #555;
+            color: #555; cursor: pointer; display: flex; justify-content: center; align-items: center;
+        }
+        .map-btn.active { background: #0f0; color: #000; border-color: #fff; }
+        .map-btn.sealed { background: #500; color: red; text-decoration: line-through; border-color: red; }
+
+        #audio-btn {
+            position: absolute; bottom: 40px; left: 20px; width: 120px; padding: 10px;
+            border: 2px solid #0f0; background: #000; color: #0f0; cursor: pointer;
+        }
+        #toggle-map {
+            position: absolute; bottom: 40px; right: 20px; width: 120px; padding: 10px;
+            border: 2px solid #0f0; background: #000; color: #0f0; cursor: pointer;
+        }
+
+        /* Visuals */
+        .static {
+            position: absolute; top:0; left:0; width:100%; height:100%; opacity: 0.15; pointer-events: none;
+            background: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noise"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="1.5" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noise)" opacity="1"/%3E%3C/svg%3E');
+            animation: flicker 0.1s infinite;
+        }
+        @keyframes flicker { 0% {opacity:0.1} 50% {opacity:0.2} }
+        @keyframes blink { 50% {opacity:0} }
+
+        #red-alert {
+            position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(255,0,0,0.3);
+            pointer-events: none; display: none; animation: pulse 1s infinite; z-index: 2000;
+        }
+        @keyframes pulse { 0% {opacity:0.2} 50% {opacity:0.4} }
+
+        #jumpscare {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000;
+            display: none; justify-content: center; align-items: center; z-index: 9999;
+        }
+        #js-face { width: 80%; height: 80%; background: #6d6d3d; animation: shake 0.05s infinite; }
+        @keyframes shake { 0% {transform:translate(5px,5px)} 50% {transform:translate(-5px,-5px)} }
+
+        #hud { position: absolute; top: 20px; left: 20px; font-size: 24px; z-index: 10; }
+
+    </style>
+</head>
+<body>
+
+<div id="game">
+    <div id="red-alert"></div>
+    <div id="jumpscare"><div id="js-face"></div></div>
+
+    <div id="hud">HOUR: <span id="hour">12</span> AM</div>
+
+    <div id="office">
+        <div id="window-frame">
+            <div id="st-window">
+                <div class="eyes"><div class="eye"></div><div class="eye"></div></div>
+            </div>
+        </div>
+        <div style="position:absolute; bottom:20px; right:20px; color:#333; font-size:40px;">
+            <div id="box" style="width:100px; height:80px; background:#222; border:2px solid #333;"></div>
+        </div>
+    </div>
+
+    <div id="maint-panel">
+        <h2 style="color:white; border-bottom:1px solid #333; margin-top:0">SYSTEM REBOOT</h2>
+        <div class="sys-row">
+            <span>AUDIO DEVICES</span>
+            <span id="stat-audio" class="stat-ok">OK</span>
+            <button class="sys-btn" onclick="reboot('audio')">REBOOT</button>
+        </div>
+        <div class="sys-row">
+            <span>CAMERA SYSTEM</span>
+            <span id="stat-video" class="stat-ok">OK</span>
+            <button class="sys-btn" onclick="reboot('video')">REBOOT</button>
+        </div>
+        <div class="sys-row">
+            <span>VENTILATION</span>
+            <span id="stat-vent" class="stat-ok">OK</span>
+            <button class="sys-btn" onclick="reboot('vent')">REBOOT</button>
+        </div>
+        <button class="sys-btn" onclick="reboot('all')" style="width:100%; padding:15px; margin-top:20px; font-weight:bold; color:orange;">REBOOT ALL</button>
+    </div>
+
+    <div id="monitor">
+        <div id="cam-viewport">
+            <div id="cam-bg" class="bg-room"></div>
+            
+            <div id="st-cam">
+                <div class="eyes" style="top:20px"><div class="eye" style="width:10px; height:10px; background:#000"></div><div class="eye" style="width:10px; height:10px; background:#000"></div></div>
+            </div>
+
+            <div id="seal-overlay"><div style="background:black; color:red; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px;">SEALED</div></div>
+            
+            <div class="static"></div>
+            <div style="position:absolute; top:10px; left:10px; background:black; color:white; padding:5px;">CAM <span id="cam-id">01</span></div>
+            <div id="video-err" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:red; font-size:40px; background:black; display:none;">VIDEO ERROR</div>
+        </div>
+
+        <div id="map-container">
+            <div id="map-rooms">
+                <div class="map-btn" style="top:20px; left:120px" onclick="setCam(1)">01</div>
+                <div class="map-btn" style="top:60px; left:160px" onclick="setCam(2)">02</div>
+                <div class="map-btn" style="top:60px; left:60px" onclick="setCam(3)">03</div>
+                <div class="map-btn" style="top:120px; left:120px" onclick="setCam(4)">04</div>
+                <div class="map-btn" style="top:160px; left:60px" onclick="setCam(5)">05</div>
+                <div class="map-btn" style="top:160px; left:200px" onclick="setCam(6)">06</div>
+                <div class="map-btn" style="top:220px; left:60px" onclick="setCam(7)">07</div>
+                <div class="map-btn" style="top:220px; left:200px" onclick="setCam(8)">08</div>
+                <div class="map-btn" style="top:280px; left:120px" onclick="setCam(9)">09</div>
+                <div class="map-btn" style="top:320px; left:160px" onclick="setCam(10)">10</div>
+            </div>
+            <div id="map-vents" style="display:none">
+                <div style="text-align:center; color:#666; padding-top:10px;">DBL CLICK TO SEAL</div>
+                <div class="map-btn" style="top:50px; left:120px" onclick="setCam(11)" ondblclick="seal(11)">V11</div>
+                <div class="map-btn" style="top:100px; left:120px" onclick="setCam(12)" ondblclick="seal(12)">V12</div>
+                <div class="map-btn" style="top:150px; left:180px" onclick="setCam(13)" ondblclick="seal(13)">V13</div>
+                <div class="map-btn" style="top:200px; left:60px" onclick="setCam(14)" ondblclick="seal(14)">V14</div>
+                <div class="map-btn" style="top:250px; left:120px" onclick="setCam(15)" ondblclick="seal(15)">V15</div>
+            </div>
+
+            <button id="audio-btn" onclick="playAudio()">PLAY AUDIO</button>
+            <button id="toggle-map" onclick="toggleMap()">TOGGLE MAP</button>
+        </div>
+    </div>
+
+    <div id="ui-bar">
+        <button class="ui-btn" onclick="togglePanel()">SYSTEMS</button>
+        <button class="ui-btn" id="mon-btn" onclick="toggleMonitor()">MONITOR</button>
+    </div>
+
+</div>
+
+<script>
+    /* --- GAME STATE --- */
+    const state = {
+        springtrap: 9,
+        currentCam: 1,
+        mapMode: 'rooms', // 'rooms' or 'vents'
+        sealed: null,
+        
+        // UI States
+        monitor: false,
+        panel: false,
+        
+        // Systems (true=OK)
+        sys: { audio:true, video:true, vent:true },
+        rebooting: false,
+        
+        time: 0,
+        gameOver: false
+    };
+
+    /* --- GAME LOOP (Easy Mode) --- */
+    
+    // Time
+    setInterval(() => {
+        if(state.gameOver) return;
+        state.time++;
+        let h = state.time === 0 ? 12 : state.time;
+        document.getElementById('hour').innerText = h;
+        if(state.time === 6) { alert("6:00 AM - YOU SURVIVED!"); location.reload(); }
+    }, 40000);
+
+    // AI Move (Every 8 seconds = Easy)
+    setInterval(() => {
+        if(state.gameOver) return;
+        moveAI();
+    }, 8000);
+
+    // Random System Failure (Low chance)
+    setInterval(() => {
+        if(state.gameOver) return;
+        if(Math.random() < 0.05) breakSystem('video');
+        if(Math.random() < 0.05) breakSystem('vent');
+    }, 5000);
+
+    // Ventilation Effect
+    setInterval(() => {
+        const alert = document.getElementById('red-alert');
+        if(!state.sys.vent) alert.style.display = 'block';
+        else alert.style.display = 'none';
+    }, 500);
+
+
+    /* --- CONTROLS --- */
+    
+    function togglePanel() {
+        if(state.monitor) toggleMonitor(); // Close monitor
+        state.panel = !state.panel;
+        document.getElementById('maint-panel').style.display = state.panel ? 'block' : 'none';
+        updatePanelUI();
+    }
+
+    function toggleMonitor() {
+        if(state.panel) togglePanel(); // Close panel
+        state.monitor = !state.monitor;
+        document.getElementById('monitor').style.display = state.monitor ? 'block' : 'none';
+        document.getElementById('mon-btn').style.background = state.monitor ? '#0f0' : '#000';
+        document.getElementById('mon-btn').style.color = state.monitor ? '#000' : '#0f0';
+        
+        if(state.monitor) renderCam();
+    }
+
+    function toggleMap() {
+        state.mapMode = state.mapMode === 'rooms' ? 'vents' : 'rooms';
+        document.getElementById('map-rooms').style.display = state.mapMode === 'rooms' ? 'block' : 'none';
+        document.getElementById('map-vents').style.display = state.mapMode === 'vents' ? 'block' : 'none';
+        
+        // Switch cam default
+        state.currentCam = state.mapMode === 'rooms' ? 1 : 11;
+        renderCam();
+    }
+
+    function setCam(id) {
+        if(!state.sys.video) return;
+        state.currentCam = id;
+        renderCam();
+    }
+
+    function seal(id) {
+        state.sealed = id;
+        renderCam();
+    }
+
+    function playAudio() {
+        if(!state.sys.audio) return;
+        // Logic: 70% chance Springtrap moves to this cam
+        if(Math.random() < 0.7) {
+            state.springtrap = state.currentCam;
+            renderCam();
+        }
+        // Audio breaks after use often
+        if(Math.random() < 0.4) breakSystem('audio');
+    }
+
+    function reboot(sys) {
+        if(state.rebooting) return;
+        state.rebooting = true;
+        
+        // Disable buttons visually
+        const btns = document.querySelectorAll('.sys-btn');
+        btns.forEach(b => b.style.color = '#555');
+
+        setTimeout(() => {
+            if(sys === 'all') { state.sys.audio=true; state.sys.video=true; state.sys.vent=true; }
+            else state.sys[sys] = true;
+            
+            state.rebooting = false;
+            updatePanelUI();
+            if(state.monitor) renderCam(); // Clear error msg
+            
+            // Reset buttons
+            btns.forEach(b => b.style.color = '');
+        }, 3000);
+    }
+
+    function breakSystem(sys) {
+        state.sys[sys] = false;
+        updatePanelUI();
+        if(state.monitor) renderCam();
+    }
+
+    /* --- RENDERING --- */
+
+    function updatePanelUI() {
+        const setStat = (id, ok) => {
+            const el = document.getElementById('stat-'+id);
+            el.innerText = ok ? "OK" : "ERROR";
+            el.className = ok ? "stat-ok" : "stat-err";
+        }
+        setStat('audio', state.sys.audio);
+        setStat('video', state.sys.video);
+        setStat('vent', state.sys.vent);
+    }
+
+    function renderCam() {
+        const bg = document.getElementById('cam-bg');
+        const st = document.getElementById('st-cam');
+        const err = document.getElementById('video-err');
+        const sealO = document.getElementById('seal-overlay');
+
+        // Video Error
+        if(!state.sys.video) {
+            err.style.display = 'block';
+            st.style.display = 'none';
+            bg.style.display = 'none';
+            sealO.style.display = 'none';
+            return;
+        }
+        err.style.display = 'none';
+        bg.style.display = 'block';
+
+        // Background
+        bg.className = state.currentCam > 10 ? 'bg-vent' : 'bg-room';
+        
+        // Springtrap
+        st.style.display = (state.springtrap === state.currentCam) ? 'block' : 'none';
+
+        // Sealed
+        sealO.style.display = (state.currentCam === state.sealed) ? 'block' : 'none';
+
+        // Buttons Highlight
+        document.querySelectorAll('.map-btn').forEach(b => {
+            b.classList.remove('active', 'sealed');
+            const bid = parseInt(b.getAttribute('onclick').match(/\d+/)[0]);
+            if(bid === state.currentCam) b.classList.add('active');
+            if(bid === state.sealed) b.classList.add('sealed');
+        });
+
+        document.getElementById('cam-id').innerText = state.currentCam;
+    }
+
+    /* --- AI LOGIC --- */
+    // Simple Graph
+    const adj = {
+        1:[2,11], 2:[1,3,12], 3:[2,4], 4:[3,5], 5:[4,6,13],
+        6:[5,7], 7:[6,8,14], 8:[7,9], 9:[8,10,15], 10:[9,14,0],
+        11:[1,0], 12:[2,0], 13:[5,0], 14:[7,10,0], 15:[9,0]
+    };
+
+    function moveAI() {
+        if(state.springtrap <= 0) return; // Already attacking
+
+        const opts = adj[state.springtrap];
+        const next = opts[Math.floor(Math.random() * opts.length)];
+
+        // Vent Seal Check
+        if(next > 10 && next === state.sealed) return; // Blocked
+
+        state.springtrap = next;
+
+        // Attack Office (0)
+        if(state.springtrap === 0) {
+            state.springtrap = -1; // Window Phase
+            document.getElementById('st-window').style.display = 'block';
+            
+            setTimeout(() => {
+                if(state.springtrap === -1) jumpscare();
+            }, 6000);
+        }
+
+        if(state.monitor) renderCam();
+    }
+
+    function jumpscare() {
+        state.gameOver = true;
+        document.getElementById('monitor').style.display = 'none';
+        document.getElementById('jumpscare').style.display = 'flex';
+        setTimeout(() => location.reload(), 2000);
+    }
+
+</script>
+</body>
+</html>
